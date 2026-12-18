@@ -1,0 +1,134 @@
+{
+  "primary_seeds": "1000-1023",
+  "robust_seeds": "5000-5023",
+  "correction": "anchor_exempt=True, k_pin=0.50 (prereg_v0.2.0.md)",
+  "primary": {
+    "J1": {
+      "observer_identical": true,
+      "f0": 0.0,
+      "f22": 0.15657552083333334,
+      "pass": false
+    },
+    "J2": {
+      "scattered": 0.07491048177083333,
+      "clustered": 0.07430013020833333,
+      "diff": 0.0006103515625,
+      "pass": false
+    },
+    "J3": {
+      "weak": 0.07491048177083333,
+      "random": 0.0794677734375,
+      "diff": -0.004557291666666671,
+      "pass": false
+    },
+    "J4": {
+      "benefit_c010": 0.0,
+      "benefit_c025": 0.0,
+      "diff": 0.0,
+      "pass": false
+    },
+    "J5": {
+      "wrong_cryst": 0.0,
+      "wrong_order": 0.9454399787899467,
+      "healthy_cryst": 0.15657552083333334,
+      "pass": false
+    },
+    "J6": {
+      "shuffled": 0.0760498046875,
+      "pass": true
+    },
+    "J7": {
+      "a1.2_d1": 0.00016276041666666666,
+      "a0.3_d1": 0.15771484375,
+      "a1.2_d0": 0.9994710286458334,
+      "a0.3_d0": 0.13277180989583334,
+      "pass": false
+    },
+    "J8": {
+      "hetero": 0.056925455729166664,
+      "uniform": 0.07491048177083333,
+      "diff": -0.017985026041666664,
+      "pass": false
+    },
+    "J9": {
+      "baseline": 0.0,
+      "f_only": 0.041585286458333336,
+      "repair_only": 0.0,
+      "both": 0.041585286458333336,
+      "interaction": 0.0,
+      "pass": false
+    },
+    "J10": {
+      "rho0": 0.06864420572916667,
+      "rho1": 0.06644694010416667,
+      "diff": 0.002197265625,
+      "pass": false
+    }
+  },
+  "robustness": {
+    "J1": {
+      "observer_identical": true,
+      "f0": 0.0,
+      "f22": 0.15681966145833334,
+      "pass": false
+    },
+    "J2": {
+      "scattered": 0.07881673177083333,
+      "clustered": 0.07869466145833333,
+      "diff": 0.0001220703125,
+      "pass": false
+    },
+    "J3": {
+      "weak": 0.07881673177083333,
+      "random": 0.07832845052083333,
+      "diff": 0.00048828125,
+      "pass": false
+    },
+    "J4": {
+      "benefit_c010": 0.0,
+      "benefit_c025": 0.0,
+      "diff": 0.0,
+      "pass": false
+    },
+    "J5": {
+      "wrong_cryst": 0.0,
+      "wrong_order": 0.9454832441411535,
+      "healthy_cryst": 0.15681966145833334,
+      "pass": false
+    },
+    "J6": {
+      "shuffled": 0.07755533854166667,
+      "pass": true
+    },
+    "J7": {
+      "a1.2_d1": 8.138020833333333e-05,
+      "a0.3_d1": 0.12255859375,
+      "a1.2_d0": 0.9993896484375,
+      "a0.3_d0": 0.114990234375,
+      "pass": false
+    },
+    "J8": {
+      "hetero": 0.05615234375,
+      "uniform": 0.07881673177083333,
+      "diff": -0.02266438802083333,
+      "pass": false
+    },
+    "J9": {
+      "baseline": 0.0,
+      "f_only": 0.042683919270833336,
+      "repair_only": 0.0,
+      "both": 0.042683919270833336,
+      "interaction": 0.0,
+      "pass": false
+    },
+    "J10": {
+      "rho0": 0.066650390625,
+      "rho1": 0.06685384114583333,
+      "diff": -0.0002034505208333287,
+      "pass": false
+    }
+  },
+  "primary_pass": 1,
+  "robust_pass": 1,
+  "claims": 10
+}
