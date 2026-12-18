@@ -55,16 +55,16 @@ J10 error independence borderline (+0.062 primary, +0.019 robustness).
 
 ## Files
 
-- `prereg_v0.1.0.md` … `prereg_v0.8.0.md` — frozen before each measurement
+- `prereg_v0.1.0.md` … `prereg_v0.9.0.md` — frozen before each measurement
 - `joint.py` — system (run / run2 oracle / run3 non-oracle / run4 delayed dynamic)
-- `run_v010.py` … `run_v080.py` — scorers, bars never moved
-- `results_v0.1.0.md/.json` … `results_v0.8.0.md/.json`
-- `REVIEW_v0.4.0.md` — independent review, errors named, FAILs kept
-- `test_joint.py` — 22 tests
+- `run_v010.py` … `run_v090.py` — scorers, bars never moved
+- `results_v0.1.0.md/.json` … `results_v0.9.0.md/.json`
+- `REVIEW_v0.4.0.md`, `REVIEW_v0.8.0.md` — independent reviews, errors named, FAILs kept
+- `test_joint.py` — 25 tests
 - `index.html` — playable village game (single file, EN/FR, no deps)
 - `LICENSE` — AGPL-3.0-only
 
-Run: `~/workspace/.py311/bin/python3.11 run_v080.py` and
+Run: `~/workspace/.py311/bin/python3.11 run_v090.py` and
 `~/workspace/.py311/bin/python3.11 -m pytest -q`
 
 ## Review + v0.5/v0.6 (2026-12-17, fresh seeds, frozen bars)
@@ -124,6 +124,18 @@ and age both destroy spatial information. Frozen signal (d=30, pins
 emit initial wrong state) is poison: f=0.22 0.185 vs 0.782. Controls
 null (shuffled 0.184, wrong 0.000/order 0.947). See results_v0.8.0.md.
 
+## v0.9.0 corrected laws (2026-12-17 evening, review + prereg frozen first)
+REVIEW_v0.8.0.md: bars/JSON/tests verified; caveats named —
+diffuse_steps is speed+dose, static comparator not dose-matched.
+Corrected claims on fresh seeds: **10/10 primary (100000-100047),
+10/10 robustness (110000-110047), tests 25/25; old FAILs stay FAIL.**
+Age sets threshold (f50 0.116→0.142 at d=8, threshold −0.173,
+ceiling 0.779→0.762); weak repair buys back only 0.006 of the f50
+age cost but raises aged ceiling +0.126 (0.762→0.887) — weakness
+sets ceiling, in the same system. Extra diffusion antagonises age
+(m=4 vs m=1 at d=4: −0.056, N5 corrected). Static labels beat aged
+state +0.266; frozen signal poison +0.594; controls null.
+See results_v0.9.0.md.
+
 ## Next step (not done, Jean's call)
-Rewards/proxy join on the non-oracle system, or age×weak-repair
-interaction — does repairing weak sites buy back the f50 age took?
+Rewards/proxy join on the non-oracle system.

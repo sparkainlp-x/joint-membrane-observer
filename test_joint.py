@@ -152,3 +152,26 @@ def test_run4_frozen_signal_poison():
     d0, _ = condition4(S4, f=0.22, delay=0)
     d30, _ = condition4(S4, f=0.22, delay=30)
     assert d30 <= d0 - 0.20
+
+
+# v0.9 corrected-law regression tests (prereg_v0.9.0.md, 10/10 both
+# seed sets; measured laws only, old FAILs stay FAIL)
+S5 = list(range(100000, 100024))
+
+
+def test_run4_extra_diffusion_antagonises_age():
+    m1, _ = condition4(S5, f=0.11, delay=4, diffuse_steps=1)
+    m4, _ = condition4(S5, f=0.11, delay=4, diffuse_steps=4)
+    assert m4 - m1 <= -0.02
+
+
+def test_run4_repair_raises_aged_ceiling():
+    none, _ = condition4(S5, f=0.22, delay=8)
+    weak, _ = condition4(S5, f=0.22, delay=8, repair="weak")
+    assert weak - none >= 0.03
+
+
+def test_run4_age_ordering():
+    d0, _ = condition4(S5, f=0.11, delay=0)
+    d12, _ = condition4(S5, f=0.11, delay=12)
+    assert d0 - d12 >= 0.10
