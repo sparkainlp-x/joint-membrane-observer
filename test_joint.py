@@ -122,3 +122,33 @@ def test_run3_overdiffusion_destroys_signal():
 def test_run3_dynamic_state_broadcast():
     dyn, _ = condition3(S3, f=0.22, broadcast="dynamic")
     assert dyn >= 0.60
+
+
+# v0.8 delayed dynamic broadcast regression tests (prereg_v0.8.0.md,
+# 7/8 both seed sets, N5 FAIL kept; measured laws only)
+from joint import run4, condition4
+S4 = list(range(80000, 80024))
+
+
+def test_run4_delay0_reproduces_run3_dynamic():
+    for s in S4[:3]:
+        assert np.array_equal(
+            run4(s, f=0.11, delay=0)["x"],
+            run3(s, f=0.11, broadcast="dynamic")["x"])
+
+
+def test_run4_age_hurts_at_threshold():
+    d0, _ = condition4(S4, f=0.11, delay=0)
+    d8, _ = condition4(S4, f=0.11, delay=8)
+    assert d0 - d8 >= 0.05
+
+
+def test_run4_ceiling_resilient_to_age():
+    d8, _ = condition4(S4, f=0.22, delay=8)
+    assert d8 >= 0.60
+
+
+def test_run4_frozen_signal_poison():
+    d0, _ = condition4(S4, f=0.22, delay=0)
+    d30, _ = condition4(S4, f=0.22, delay=30)
+    assert d30 <= d0 - 0.20

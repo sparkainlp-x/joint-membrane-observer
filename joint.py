@@ -328,3 +328,87 @@ def run3(seed, f=0.11, layout="scattered", repair="none", c=0.05,
 def condition3(seeds, **kw):
     vals = [run3(s, **kw)["crystallized"] for s in seeds]
     return float(np.mean(vals)), float(np.std(vals) / np.sqrt(len(vals)))
+
+
+def run4(seed, f=0.11, layout="scattered", repair="none", c=0.05,
+         rho=0.5, sigma=0.03, ref_mode="healthy", G=3.0, k_pin=3.0,
+         delay=0, diffuse_steps=1):
+    """v0.8 finite-speed / delayed dynamic broadcast (prereg_v0.8.0.md).
+
+    Identical setup/pairing to run3; broadcast is dynamic pinned-state
+    with signal age `delay` (pins clamp u to x_{t-delay}) and propagation
+    speed `diffuse_steps` neighbour_mean iterations per time step.
+    delay=0, diffuse_steps=1 reproduces run3 broadcast="dynamic" exactly.
+    h is never an input to the broadcast.
+    """
+    ss = np.random.SeedSequence(seed).spawn(7)
+    r_init, r_weak, r_repair, r_pin, r_ref, r_hetero, r_noise = (
+        np.random.default_rng(s) for s in ss)
+    h = healthy()
+    x = -0.85 * h + 0.10 * r_init.standard_normal((N, N))
+    weak = r_weak.random((N, N)) < WEAK_FRAC
+    beta = np.where(weak, 0.6, 1.8).astype(float)
+    if repair == "weak":
+        beta[weak] = 1.8
+    elif repair == "random_dose":
+        idx = r_repair.choice(N * N, size=int(weak.sum()), replace=False)
+        beta.flat[idx] += 1.2
+    elif repair != "none":
+        raise ValueError(repair)
+
+    pin = np.zeros((N, N), dtype=bool)
+    n_pin = int(round(f * N * N))
+    if n_pin:
+        if layout == "scattered":
+            idx = r_pin.choice(N * N, size=n_pin, replace=False)
+            pin.flat[idx] = True
+        elif layout == "clustered_balanced":
+            per = [n_pin // 2, n_pin - n_pin // 2]
+            for (r0, c0), cnt in zip([(0, 0), (0, N // 2)], per):
+                side = int(np.ceil(np.sqrt(cnt)))
+                blk = np.zeros((N, N), dtype=bool)
+                blk[r0:r0 + side, c0:c0 + side] = True
+                extra = int(blk.sum()) - cnt
+                if extra > 0:
+                    blk.flat[np.flatnonzero(blk)[-extra:]] = False
+                pin |= blk
+        else:
+            raise ValueError(layout)
+
+    if ref_mode == "healthy":
+        ref = h
+    elif ref_mode == "wrong":
+        ref = -h
+    elif ref_mode == "shuffled":
+        ref = r_ref.permutation(h.ravel()).reshape(N, N)
+    else:
+        raise ValueError(ref_mode)
+
+    u = np.zeros((N, N))
+    history = [x.copy()]  # history[t] = state before step t; history[0]=init
+    for t in range(STEPS):
+        eta = sigma * (np.sqrt(rho) * r_noise.standard_normal()
+                       + np.sqrt(1.0 - rho)
+                       * r_noise.standard_normal((N, N)))
+        for _ in range(diffuse_steps):
+            u = neighbour_mean(u)
+        x_src = history[max(0, t - delay)]
+        u[pin] = x_src[pin]
+        bcast = G * float(np.mean(pin)) * u
+        field = (beta * neighbour_mean(x)
+                 + np.where(pin, k_pin * ref, 0.0)
+                 + bcast
+                 - 4.0 * c * h)
+        x = np.tanh(field) + eta
+        history.append(x.copy())
+    return {
+        "crystallized": float(np.mean(np.abs(x - h) < 0.20)),
+        "order": float(np.mean(np.abs(x))),
+        "mean_err": float(np.mean(np.abs(x - h))),
+        "x": x,
+    }
+
+
+def condition4(seeds, **kw):
+    vals = [run4(s, **kw)["crystallized"] for s in seeds]
+    return float(np.mean(vals)), float(np.std(vals) / np.sqrt(len(vals)))

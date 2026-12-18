@@ -55,16 +55,16 @@ J10 error independence borderline (+0.062 primary, +0.019 robustness).
 
 ## Files
 
-- `prereg_v0.1.0.md` … `prereg_v0.7.0.md` — frozen before each measurement
-- `joint.py` — system (run / run2 oracle / run3 non-oracle broadcast)
-- `run_v010.py` … `run_v070.py` — scorers, bars never moved
-- `results_v0.1.0.md/.json` … `results_v0.7.0.md/.json`
+- `prereg_v0.1.0.md` … `prereg_v0.8.0.md` — frozen before each measurement
+- `joint.py` — system (run / run2 oracle / run3 non-oracle / run4 delayed dynamic)
+- `run_v010.py` … `run_v080.py` — scorers, bars never moved
+- `results_v0.1.0.md/.json` … `results_v0.8.0.md/.json`
 - `REVIEW_v0.4.0.md` — independent review, errors named, FAILs kept
-- `test_joint.py` — 18 tests
+- `test_joint.py` — 22 tests
 - `index.html` — playable village game (single file, EN/FR, no deps)
 - `LICENSE` — AGPL-3.0-only
 
-Run: `~/workspace/.py311/bin/python3.11 run_v070.py` and
+Run: `~/workspace/.py311/bin/python3.11 run_v080.py` and
 `~/workspace/.py311/bin/python3.11 -m pytest -q`
 
 ## Review + v0.5/v0.6 (2026-12-17, fresh seeds, frozen bars)
@@ -110,6 +110,20 @@ game quotes the v0.7 package results (f50 local 0.100, f=0.22
 0.784, scattered−clustered +0.375, weak lever +0.083, diffusion
 inverted-U 0.130→0.570→0.387), not game scores. Toy/metaphor only.
 
+## v0.8.0 finite-speed / delayed dynamic broadcast (2026-12-17 evening, prereg frozen first)
+Pins clamp the broadcast signal to their state from `d` steps ago
+(run4; d=0 reproduces v0.7 dynamic exactly). **7/8 primary
+(80000-80047), 7/8 robustness (90000-90047), tests 22/22; N5 FAIL
+kept in both.** Signal age is a threshold cost, not a ceiling cost:
+f50 0.117 (d=0) → 0.142 (d=8); at f=0.11 crystallization 0.453→0.284
+(−0.168), while f=0.22 ceiling barely moves 0.782→0.764. v0.7's
+dynamic≈static was ceiling-only: at f=0.11 static local labels 0.550
+beat fresh dynamic 0.453 and aged dynamic 0.284. Faster propagation
+does NOT compensate age (N5 FAIL: m=4 vs m=1 at d=4, −0.053) — speed
+and age both destroy spatial information. Frozen signal (d=30, pins
+emit initial wrong state) is poison: f=0.22 0.185 vs 0.782. Controls
+null (shuffled 0.184, wrong 0.000/order 0.947). See results_v0.8.0.md.
+
 ## Next step (not done, Jean's call)
-Rewards/proxy join on the non-oracle system, or finite-speed/delayed
-dynamic broadcast.
+Rewards/proxy join on the non-oracle system, or age×weak-repair
+interaction — does repairing weak sites buy back the f50 age took?
