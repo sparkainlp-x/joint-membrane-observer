@@ -4,7 +4,8 @@
 # joint-membrane-observer
 
 One classical toy simulation joining eight measured membrane laws, built as
-observer/auditor work 2026-12-17. Local only — not pushed.
+observer/auditor work 2026-12-17.
+https://github.com/sparkainlp-x/joint-membrane-observer
 
 **Honest limits first:** classical toy simulation only, metaphor only.
 No claim about nature, DNA chemistry, brains, consciousness, quantum
@@ -60,6 +61,7 @@ J10 error independence borderline (+0.062 primary, +0.019 robustness).
 - `results_v0.1.0.md/.json` … `results_v0.7.0.md/.json`
 - `REVIEW_v0.4.0.md` — independent review, errors named, FAILs kept
 - `test_joint.py` — 18 tests
+- `index.html` — playable village game (single file, EN/FR, no deps)
 - `LICENSE` — AGPL-3.0-only
 
 Run: `~/workspace/.py311/bin/python3.11 run_v070.py` and
@@ -88,6 +90,26 @@ scattered-clustered +0.375; weak lever +0.083; dynamic pinned-state
 broadcast 0.781 ≈ static 0.784. Threshold survives without leakage;
 locality smooths it and lowers the ceiling. See results_v0.7.0.md.
 
+## 🎮 Play the village game
+
+**https://sparkainlp-x.github.io/joint-membrane-observer/**
+
+(Pages must be enabled once by Jean: repo Settings → Pages →
+Deploy from a branch → `main` / root. Until then, open `index.html`
+locally in a browser — single file, no dependencies.)
+
+Ancient green village metaphor of the measured laws, EN/FR toggle:
+place scattered carriers (budget 92 = 16%; measured threshold ~10%
+flips about half), repair weak huts, win at ≥70% crystallized.
+The 👀 Observe button does exactly nothing (as measured), 🌊 Flood
+over-diffuses (t=64) and destroys memory, clustered carriers fail
+where scattered win, and 🙃 Wrong pattern gives high order with
+0 crystallized — perfectly ordered, perfectly wrong. The game grid
+is 24×24 and simplified for play; the measured-numbers panel in the
+game quotes the v0.7 package results (f50 local 0.100, f=0.22
+0.784, scattered−clustered +0.375, weak lever +0.083, diffusion
+inverted-U 0.130→0.570→0.387), not game scores. Toy/metaphor only.
+
 ## Next step (not done, Jean's call)
 Rewards/proxy join on the non-oracle system, or finite-speed/delayed
-dynamic broadcast. Repo creation/push is Jean's call. Local only.
+dynamic broadcast.

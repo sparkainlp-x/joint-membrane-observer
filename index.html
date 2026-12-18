@@ -1,0 +1,477 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (c) 2026 Jean-Francois Brisson (Spark AI NLP) -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joint Membrane Observer — The Village Game 🦫</title>
+<style>
+  :root{--bg:#07160d;--panel:#0e2a18;--panel2:#123620;--ink:#eaffef;--mut:#a9d8b4;
+        --gold:#ffd94d;--green:#37d67a;--mag:#ff4fd8;--line:#2a6b42}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 700px at 50% -10%,#17522e,var(--bg));
+       color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  header,main{max-width:1080px;margin:0 auto;padding:14px}
+  h1{margin:.2em 0;font-size:clamp(24px,4.5vw,42px)}
+  h2{margin:.4em 0;font-size:20px;color:var(--gold)}
+  p{line-height:1.45}
+  .sub{color:var(--mut);margin-top:0}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);
+         border-radius:10px;padding:9px 13px;font-size:15px;cursor:pointer}
+  button:hover{border-color:var(--gold)}
+  button.on{background:var(--gold);color:#231a00;font-weight:700}
+  button.big{background:var(--green);color:#04240f;font-weight:800;font-size:17px}
+  button:disabled{opacity:.45;cursor:default}
+  .layout{display:grid;grid-template-columns:minmax(300px,720px) 1fr;gap:16px;align-items:start}
+  @media(max-width:860px){.layout{grid-template-columns:1fr}}
+  canvas{width:100%;height:auto;display:block;border:2px solid var(--line);
+         border-radius:14px;background:#0a2e17;touch-action:manipulation}
+  .card{background:rgba(14,42,24,.92);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+  .score{font-size:19px;line-height:1.7}
+  .score b{color:var(--gold)}
+  #msg{min-height:3em;font-size:17px}
+  .meter{height:16px;background:#04140a;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .meter>div{height:100%;width:0;background:linear-gradient(90deg,var(--mag),var(--gold),var(--green));transition:width .2s}
+  table{border-collapse:collapse;width:100%}
+  td{padding:5px 6px;border-bottom:1px solid #1d4a2d;vertical-align:top}
+  td:first-child{color:var(--mut)}
+  a{color:#8fe3ff}
+  .small{font-size:13.5px;color:var(--mut)}
+  .legend span{display:inline-block;margin-right:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar" style="justify-content:flex-end;margin:0">
+    <button id="langEn" class="on">EN</button><button id="langFr">FR</button>
+  </div>
+  <h1 id="tTitle"></h1>
+  <p class="sub" id="tSub"></p>
+</header>
+<main>
+  <div class="layout">
+    <section>
+      <canvas id="cv" width="720" height="720" aria-label="Village grid"></canvas>
+      <p class="legend small" id="tLegend"></p>
+      <div class="bar">
+        <button id="toolCarrier" class="on"></button>
+        <button id="toolRepair"></button>
+        <button id="toolErase"></button>
+      </div>
+      <div class="bar">
+        <button id="btnScatter"></button>
+        <button id="btnCluster"></button>
+        <button id="btnRepairWeak"></button>
+        <button id="btnRepairRandom"></button>
+        <button id="btnClear"></button>
+      </div>
+      <div class="bar">
+        <button id="btnRun" class="big"></button>
+        <button id="btnObserve"></button>
+        <button id="btnFlood"></button>
+        <button id="btnWrong"></button>
+        <button id="btnNew"></button>
+      </div>
+    </section>
+    <aside>
+      <div class="card">
+        <h2 id="tGoalH"></h2>
+        <p id="tGoal"></p>
+        <div class="score" id="score"></div>
+        <div class="meter"><div id="meterFill"></div></div>
+        <p id="msg"></p>
+      </div>
+      <div class="card">
+        <h2 id="tMeasuredH"></h2>
+        <table id="measured"></table>
+        <p class="small" id="tMeasuredNote"></p>
+      </div>
+      <div class="card">
+        <h2 id="tLimitsH"></h2>
+        <p class="small" id="tLimits"></p>
+        <p class="small"><a href="https://github.com/sparkainlp-x/joint-membrane-observer">github.com/sparkainlp-x/joint-membrane-observer</a></p>
+      </div>
+    </aside>
+  </div>
+</main>
+<script>
+"use strict";
+/* ===== LOGIC START (pure, headless-testable) ===== */
+const N = 24, CELLS = N * N, STEPS = 30;
+const CARRIER_BUDGET = 92;          /* 16% — threshold ~10% flips half; win needs a bit more */
+const REPAIR_BUDGET = 40;
+const WIN = 0.70;
+
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gauss(rng){ /* Box-Muller */
+  let u = 0, v = 0;
+  while (u === 0) u = rng();
+  while (v === 0) v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function healthyAt(i){ return (i % N) < N / 2 ? 1 : -1; }
+
+function createVillage(seed){
+  const rng = mulberry32(seed);
+  const x0 = new Array(CELLS), weak = new Array(CELLS);
+  for (let i = 0; i < CELLS; i++){
+    x0[i] = -0.85 * healthyAt(i) + 0.10 * gauss(rng);
+    weak[i] = rng() < 0.20;
+  }
+  return { seed, x0, x: x0.slice(), weak, step: 0 };
+}
+function neighbourMean(a){
+  const out = new Array(CELLS);
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++){
+    const i = r * N + c;
+    out[i] = 0.25 * (a[((r + N - 1) % N) * N + c] + a[((r + 1) % N) * N + c]
+                   + a[r * N + ((c + N - 1) % N)] + a[r * N + ((c + 1) % N)]);
+  }
+  return out;
+}
+/* Non-oracle broadcast: carriers emit only their own reference value at
+   their own hut; the signal diffuses locally t steps. The healthy pattern
+   is never an input to the broadcast (v0.7 of the measured package). */
+function localBroadcast(carriers, wrong, t){
+  let b = new Array(CELLS).fill(0);
+  carriers.forEach(i => { b[i] = (wrong ? -1 : 1) * healthyAt(i); });
+  for (let k = 0; k < t; k++) b = neighbourMean(b);
+  return b;
+}
+function stepVillage(v, carriers, repaired, opts){
+  const { wrong = false, tDiffuse = 8, rng } = opts || {};
+  const b = localBroadcast(carriers, wrong, tDiffuse);
+  const nm = neighbourMean(v.x);
+  const common = rng ? gauss(rng) : 0;
+  const next = new Array(CELLS);
+  for (let i = 0; i < CELLS; i++){
+    const h = healthyAt(i);
+    const beta = (v.weak[i] && !repaired.has(i)) ? 0.6 : 1.8;
+    const pin = carriers.has(i) ? 3.0 * (wrong ? -h : h) : 0;
+    const field = beta * nm[i] + pin + 3.0 * b[i] - 4.0 * 0.05 * h;
+    const eta = rng ? 0.03 * (Math.SQRT1_2 * common + Math.SQRT1_2 * gauss(rng)) : 0;
+    next[i] = Math.tanh(field) + eta;
+  }
+  v.x = next; v.step++;
+  return v;
+}
+function runVillage(v, carriers, repaired, opts){
+  v.x = v.x0.slice(); v.step = 0;
+  const rng = mulberry32((v.seed ^ 0x9e3779b9) >>> 0);
+  for (let s = 0; s < STEPS; s++)
+    stepVillage(v, carriers, repaired, Object.assign({}, opts, { rng }));
+  return v;
+}
+function crystallized(v){
+  let n = 0;
+  for (let i = 0; i < CELLS; i++) if (Math.abs(v.x[i] - healthyAt(i)) < 0.20) n++;
+  return n / CELLS;
+}
+function order(v){
+  let s = 0;
+  for (let i = 0; i < CELLS; i++) s += Math.abs(v.x[i]);
+  return s / CELLS;
+}
+function scatteredSet(seed, count){
+  const rng = mulberry32(seed), idx = Array.from({length: CELLS}, (_, i) => i);
+  for (let i = idx.length - 1; i > 0; i--){
+    const j = Math.floor(rng() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return new Set(idx.slice(0, count));
+}
+function clusteredSet(count){
+  /* sign-balanced corner blocks, one per half (as in the measured package) */
+  const out = new Set();
+  [[0, Math.floor(count / 2)], [N / 2, count - Math.floor(count / 2)]].forEach(([c0, cnt]) => {
+    const side = Math.ceil(Math.sqrt(cnt)); let placed = 0;
+    for (let r = 0; r < side && placed < cnt; r++)
+      for (let c = 0; c < side && placed < cnt; c++){ out.add(r * N + c0 + c); placed++; }
+  });
+  return out;
+}
+/* ===== LOGIC END ===== */
+
+const STR = {
+  en: {
+    title: "🌿 The Village Game 🦫💙",
+    sub: "An ancient green village, one measured metaphor. Observer alone: 0. Scattered carriers flip the village.",
+    legend: "🏮 carrier &nbsp; 💎 crystallized hut &nbsp; 🩹 weak hut (cracked) &nbsp; magenta = wrong pattern &nbsp; gold/green = healthy pattern. Left and right halves carry opposite healthy patterns — both are home.",
+    toolCarrier: "🏮 Place carrier", toolRepair: "🩹 Repair hut", toolErase: "🧽 Erase",
+    scatter: "🎲 Scatter carriers", cluster: "🏰 Cluster carriers",
+    repairWeak: "🩹 Repair weak huts", repairRandom: "🎲 Repair random huts",
+    clear: "↺ Clear choices", run: "▶ Run the village (30 steps)",
+    observe: "👀 Observe", flood: "🌊 Flood (over-diffuse)", gentle: "💬 Gentle talk (local)",
+    wrong: "🙃 Wrong pattern", right: "💎 Healthy pattern", newVillage: "🌱 New village",
+    goalH: "Goal", goal: "Crystallize ≥70% of huts. Budget: 92 carriers (16%) + 40 repairs. The measured threshold is ~10% carriers — that flips about half. Winning takes a bit more, scattered, plus weak-hut repair. Click huts, or use the auto buttons, then Run.",
+    measuredH: "Real measured numbers (v0.7, frozen bars, fresh seeds)",
+    measured: [
+      ["Observer alone", "exactly identical trajectory — does nothing"],
+      ["Threshold f50 (local, non-oracle)", "0.100 of huts carrying (oracle 0.083)"],
+      ["22% scattered carriers", "0.784 crystallized (f=0 → 0.000)"],
+      ["Scattered − clustered", "+0.375"],
+      ["Weak repair − random repair", "+0.083 (dose-matched)"],
+      ["Diffusion inverted-U (f=0.11)", "t=0: 0.130 → t=8: 0.570 → t=64: 0.387"],
+      ["Wrong pattern", "0.000 crystallized, order 0.938 — perfectly ordered, perfectly wrong"],
+      ["Score", "7/7 primary + 7/7 robustness, tests 18/18; old FAILs kept"]
+    ],
+    measuredNote: "Game grid is 24×24 (package: 32×32) and simplified for play; the table above is the package measurement, not the game score.",
+    limitsH: "Honest limits",
+    limits: "Classical toy simulation only. Metaphor only — no claim about nature, DNA, brains, consciousness, quantum mechanics, healing, or any real law of attraction. Weak huts are weak by construction. Percentages mean this testbed only. Measured. Not claimed. 🦫",
+    score: (c, o, car, rep, obs) =>
+      `💎 Crystallized: <b>${c}%</b> &nbsp; Order: <b>${o}%</b><br>` +
+      `🏮 Carriers: <b>${car}/${CARRIER_BUDGET}</b> (${(100*car/CELLS).toFixed(1)}%) &nbsp; 🩹 Repairs: <b>${rep}/${REPAIR_BUDGET}</b><br>` +
+      `👀 Observations: <b>${obs}</b> (effect: 0)`,
+    msgStart: "Place carriers scattered, repair cracked huts, then Run. Or press Scatter + Repair weak and watch. 🦫",
+    msgWin: "🏆 Village crystallized! Scattered carriers + weak repair. The observer contributed exactly 0. 💎🦫",
+    msgLose: "Not yet 70%. Scatter more (not clustered), repair weak huts first, keep talk local — no flood.",
+    msgCluster: "Clustered carriers: cozy castle, lonely village. Measured scattered−clustered = +0.375. Try Scatter.",
+    msgFlood: "🌊 Flood on: diffusion t=64. Over-mixing averages the two halves together — memory dies. Run and see, then switch back to Gentle talk.",
+    msgGentle: "💬 Gentle local talk restored (diffusion t=8, the measured sweet spot).",
+    msgWrong: "🙃 Wrong-pattern mode: carriers carry the opposite pattern. Expect high order, 0 crystallized — perfectly ordered, perfectly wrong.",
+    msgRight: "💎 Healthy pattern restored.",
+    observeMsgs: [
+      "👀 You observed the village. It did not notice. Crystallized change: 0.000.",
+      "👀 Observation #2 recorded in a very serious notebook. Effect: still 0.",
+      "👀 The villagers wave politely and continue exactly as before. Observer alone: 0.",
+      "👀 Sparky 🦫 offers you a lantern instead: carriers inside change things, watchers outside don't."
+    ],
+    msgBudget: "Budget full. Erase a carrier to move it.",
+    msgRepairBudget: "Repair budget full.",
+    msgStrong: "That hut was already strong — repair spent, nothing gained. Weak huts first! 🩹",
+    msgNew: "🌱 New village, same laws."
+  },
+  fr: {
+    title: "🌿 Le jeu du village 🦫💙",
+    sub: "Un village ancien et vert, une métaphore mesurée. Observateur seul : 0. Des porteurs dispersés font basculer le village.",
+    legend: "🏮 porteur &nbsp; 💎 hutte cristallisée &nbsp; 🩹 hutte faible (fissurée) &nbsp; magenta = mauvais motif &nbsp; or/vert = motif sain. Les moitiés gauche et droite portent des motifs sains opposés — les deux sont la maison.",
+    toolCarrier: "🏮 Placer un porteur", toolRepair: "🩹 Réparer une hutte", toolErase: "🧽 Effacer",
+    scatter: "🎲 Disperser les porteurs", cluster: "🏰 Regrouper les porteurs",
+    repairWeak: "🩹 Réparer les huttes faibles", repairRandom: "🎲 Réparer au hasard",
+    clear: "↺ Effacer les choix", run: "▶ Lancer le village (30 pas)",
+    observe: "👀 Observer", flood: "🌊 Inonder (sur-diffusion)", gentle: "💬 Parole douce (locale)",
+    wrong: "🙃 Mauvais motif", right: "💎 Motif sain", newVillage: "🌱 Nouveau village",
+    goalH: "But", goal: "Cristalliser ≥70 % des huttes. Budget : 92 porteurs (16 %) + 40 réparations. Le seuil mesuré est ~10 % de porteurs — cela fait basculer environ la moitié. Gagner demande un peu plus, dispersé, plus la réparation des huttes faibles. Cliquez les huttes, ou les boutons auto, puis Lancer.",
+    measuredH: "Vrais chiffres mesurés (v0.7, barres gelées, graines fraîches)",
+    measured: [
+      ["Observateur seul", "trajectoire exactement identique — ne fait rien"],
+      ["Seuil f50 (local, non-oracle)", "0,100 des huttes porteuses (oracle 0,083)"],
+      ["22 % de porteurs dispersés", "0,784 cristallisé (f=0 → 0,000)"],
+      ["Dispersé − regroupé", "+0,375"],
+      ["Réparation faible − au hasard", "+0,083 (dose égale)"],
+      ["Diffusion en U inversé (f=0,11)", "t=0 : 0,130 → t=8 : 0,570 → t=64 : 0,387"],
+      ["Mauvais motif", "0,000 cristallisé, ordre 0,938 — parfaitement ordonné, parfaitement faux"],
+      ["Score", "7/7 primaire + 7/7 robustesse, tests 18/18; anciens ÉCHECS conservés"]
+    ],
+    measuredNote: "La grille du jeu est 24×24 (paquet : 32×32), simplifiée pour jouer; le tableau ci-dessus est la mesure du paquet, pas le score du jeu.",
+    limitsH: "Limites honnêtes",
+    limits: "Simulation jouet classique seulement. Métaphore seulement — aucune affirmation sur la nature, l'ADN, le cerveau, la conscience, la mécanique quantique, la guérison ou une vraie loi d'attraction. Les huttes faibles sont faibles par construction. Les pourcentages valent pour ce banc d'essai seulement. Mesuré. Pas affirmé. 🦫",
+    score: (c, o, car, rep, obs) =>
+      `💎 Cristallisé : <b>${c} %</b> &nbsp; Ordre : <b>${o} %</b><br>` +
+      `🏮 Porteurs : <b>${car}/${CARRIER_BUDGET}</b> (${(100*car/CELLS).toFixed(1)} %) &nbsp; 🩹 Réparations : <b>${rep}/${REPAIR_BUDGET}</b><br>` +
+      `👀 Observations : <b>${obs}</b> (effet : 0)`,
+    msgStart: "Placez des porteurs dispersés, réparez les huttes fissurées, puis Lancer. Ou Disperser + Réparer les faibles, et regardez. 🦫",
+    msgWin: "🏆 Village cristallisé ! Porteurs dispersés + réparation des faibles. L'observateur a contribué exactement 0. 💎🦫",
+    msgLose: "Pas encore 70 %. Dispersez davantage (pas regroupé), réparez les faibles d'abord, parole locale — pas d'inondation.",
+    msgCluster: "Porteurs regroupés : château douillet, village solitaire. Mesuré dispersé−regroupé = +0,375. Essayez Disperser.",
+    msgFlood: "🌊 Inondation activée : diffusion t=64. Trop mélanger moyenne les deux moitiés — la mémoire meurt. Lancez, voyez, puis revenez à la Parole douce.",
+    msgGentle: "💬 Parole locale douce restaurée (diffusion t=8, le point doux mesuré).",
+    msgWrong: "🙃 Mode mauvais motif : les porteurs portent le motif opposé. Attendez un ordre élevé, 0 cristallisé — parfaitement ordonné, parfaitement faux.",
+    msgRight: "💎 Motif sain restauré.",
+    observeMsgs: [
+      "👀 Vous avez observé le village. Il ne l'a pas remarqué. Changement cristallisé : 0,000.",
+      "👀 Observation n°2 notée dans un carnet très sérieux. Effet : toujours 0.",
+      "👀 Les villageois saluent poliment et continuent exactement comme avant. Observateur seul : 0.",
+      "👀 Sparky 🦫 vous offre plutôt une lanterne : les porteurs dedans changent les choses, pas les spectateurs dehors."
+    ],
+    msgBudget: "Budget plein. Effacez un porteur pour le déplacer.",
+    msgRepairBudget: "Budget de réparation plein.",
+    msgStrong: "Cette hutte était déjà forte — réparation dépensée, rien gagné. Les faibles d'abord ! 🩹",
+    msgNew: "🌱 Nouveau village, mêmes lois."
+  }
+};
+
+let lang = "en";
+let village = createVillage(20261217);
+let carriers = new Set(), repaired = new Set();
+let tool = "carrier", wrong = false, tDiffuse = 8, observations = 0, timer = null;
+
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+
+function setMsg(m){ $("msg").textContent = m; }
+function updateScore(){
+  const c = crystallized(village), o = order(village);
+  $("score").innerHTML = STR[lang].score((100*c).toFixed(1), (100*o).toFixed(1),
+                                          carriers.size, repaired.size, observations);
+  $("meterFill").style.width = (100*c).toFixed(1) + "%";
+}
+function draw(){
+  const s = cv.width / N;
+  ctx.fillStyle = "#0a2e17"; ctx.fillRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < CELLS; i++){
+    const r = Math.floor(i / N), c = i % N, x = c * s, y = r * s;
+    const h = healthyAt(i), closeness = Math.max(0, 1 - Math.abs(village.x[i] - h) / 1.7);
+    /* vegetation ground, checker of greens */
+    ctx.fillStyle = (r + c) % 2 ? "#0e3d1e" : "#0b3519";
+    ctx.fillRect(x, y, s, s);
+    /* hut body: magenta (wrong) -> gold/green (healthy) */
+    const R = Math.round(255 - 200 * closeness), G = Math.round(80 + 160 * closeness),
+          B = Math.round(216 - 180 * closeness);
+    ctx.fillStyle = `rgb(${R},${G},${B})`;
+    ctx.fillRect(x + s*0.22, y + s*0.45, s*0.56, s*0.42);
+    /* roof */
+    ctx.fillStyle = village.weak[i] && !repaired.has(i) ? "#6b4a2a" : "#8a5a2b";
+    ctx.beginPath();
+    ctx.moveTo(x + s*0.12, y + s*0.47); ctx.lineTo(x + s*0.5, y + s*0.14);
+    ctx.lineTo(x + s*0.88, y + s*0.47); ctx.closePath(); ctx.fill();
+    if (village.weak[i] && !repaired.has(i)){ /* crack */
+      ctx.strokeStyle = "#2a1a08"; ctx.lineWidth = Math.max(1, s*0.05);
+      ctx.beginPath(); ctx.moveTo(x + s*0.5, y + s*0.2);
+      ctx.lineTo(x + s*0.42, y + s*0.45); ctx.lineTo(x + s*0.56, y + s*0.7); ctx.stroke();
+    }
+    if (Math.abs(village.x[i] - h) < 0.20){ /* crystallized sparkle */
+      ctx.fillStyle = "#fff7cc";
+      ctx.beginPath(); ctx.arc(x + s*0.5, y + s*0.62, s*0.09, 0, 7); ctx.fill();
+    }
+    if (carriers.has(i)){ /* lantern */
+      ctx.font = `${Math.round(s*0.62)}px serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("🏮", x + s*0.5, y + s*0.42);
+    } else if (repaired.has(i)){
+      ctx.font = `${Math.round(s*0.4)}px serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("🩹", x + s*0.78, y + s*0.78);
+    }
+  }
+  /* river between the two halves */
+  ctx.fillStyle = "rgba(80,180,255,.35)";
+  ctx.fillRect(cv.width/2 - 2, 0, 4, cv.height);
+}
+function refresh(){ draw(); updateScore(); }
+
+function applyLang(){
+  const t = STR[lang];
+  document.documentElement.lang = lang;
+  $("tTitle").textContent = t.title; $("tSub").textContent = t.sub;
+  $("tLegend").innerHTML = t.legend;
+  $("toolCarrier").textContent = t.toolCarrier;
+  $("toolRepair").textContent = t.toolRepair;
+  $("toolErase").textContent = t.toolErase;
+  $("btnScatter").textContent = t.scatter; $("btnCluster").textContent = t.cluster;
+  $("btnRepairWeak").textContent = t.repairWeak;
+  $("btnRepairRandom").textContent = t.repairRandom;
+  $("btnClear").textContent = t.clear; $("btnRun").textContent = t.run;
+  $("btnObserve").textContent = t.observe;
+  $("btnFlood").textContent = tDiffuse === 64 ? t.gentle : t.flood;
+  $("btnWrong").textContent = wrong ? t.right : t.wrong;
+  $("btnNew").textContent = t.newVillage;
+  $("tGoalH").textContent = t.goalH; $("tGoal").textContent = t.goal;
+  $("tMeasuredH").textContent = t.measuredH;
+  $("measured").innerHTML = t.measured.map(([a,b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("");
+  $("tMeasuredNote").textContent = t.measuredNote;
+  $("tLimitsH").textContent = t.limitsH; $("tLimits").textContent = t.limits;
+  $("langEn").classList.toggle("on", lang === "en");
+  $("langFr").classList.toggle("on", lang === "fr");
+  refresh();
+}
+function setTool(name){
+  tool = name;
+  $("toolCarrier").classList.toggle("on", name === "carrier");
+  $("toolRepair").classList.toggle("on", name === "repair");
+  $("toolErase").classList.toggle("on", name === "erase");
+}
+$("langEn").onclick = () => { lang = "en"; applyLang(); setMsg(STR.en.msgStart); };
+$("langFr").onclick = () => { lang = "fr"; applyLang(); setMsg(STR.fr.msgStart); };
+$("toolCarrier").onclick = () => setTool("carrier");
+$("toolRepair").onclick = () => setTool("repair");
+$("toolErase").onclick = () => setTool("erase");
+
+cv.addEventListener("pointerdown", ev => {
+  const rect = cv.getBoundingClientRect();
+  const c = Math.floor((ev.clientX - rect.left) / rect.width * N);
+  const r = Math.floor((ev.clientY - rect.top) / rect.height * N);
+  if (r < 0 || r >= N || c < 0 || c >= N) return;
+  const i = r * N + c, t = STR[lang];
+  if (tool === "carrier"){
+    if (carriers.has(i)) carriers.delete(i);
+    else if (carriers.size >= CARRIER_BUDGET) return setMsg(t.msgBudget);
+    else carriers.add(i);
+  } else if (tool === "repair"){
+    if (repaired.has(i)) repaired.delete(i);
+    else if (repaired.size >= REPAIR_BUDGET) return setMsg(t.msgRepairBudget);
+    else { repaired.add(i); if (!village.weak[i]) setMsg(t.msgStrong); }
+  } else { carriers.delete(i); repaired.delete(i); }
+  refresh();
+});
+
+$("btnScatter").onclick = () => { carriers = scatteredSet(village.seed ^ 0x51ab, CARRIER_BUDGET); refresh(); };
+$("btnCluster").onclick = () => { carriers = clusteredSet(CARRIER_BUDGET); refresh(); setMsg(STR[lang].msgCluster); };
+$("btnRepairWeak").onclick = () => {
+  const weakIdx = [];
+  village.weak.forEach((w, i) => { if (w) weakIdx.push(i); });
+  const rng = mulberry32(village.seed ^ 0x77cd);
+  weakIdx.sort(() => rng() - 0.5);
+  repaired = new Set(weakIdx.slice(0, REPAIR_BUDGET)); refresh();
+};
+$("btnRepairRandom").onclick = () => {
+  repaired = scatteredSet(village.seed ^ 0x77cd, REPAIR_BUDGET); refresh();
+};
+$("btnClear").onclick = () => {
+  carriers.clear(); repaired.clear();
+  village.x = village.x0.slice(); village.step = 0; refresh(); setMsg(STR[lang].msgStart);
+};
+$("btnObserve").onclick = () => {
+  /* The observer is read-only with zero coupling — exactly as measured.
+     This handler intentionally changes no simulation state. */
+  observations++;
+  const msgs = STR[lang].observeMsgs;
+  setMsg(msgs[Math.min(observations - 1, msgs.length - 1)]);
+  updateScore();
+};
+$("btnFlood").onclick = () => {
+  tDiffuse = tDiffuse === 64 ? 8 : 64;
+  $("btnFlood").textContent = tDiffuse === 64 ? STR[lang].gentle : STR[lang].flood;
+  $("btnFlood").classList.toggle("on", tDiffuse === 64);
+  setMsg(tDiffuse === 64 ? STR[lang].msgFlood : STR[lang].msgGentle);
+};
+$("btnWrong").onclick = () => {
+  wrong = !wrong;
+  $("btnWrong").textContent = wrong ? STR[lang].right : STR[lang].wrong;
+  $("btnWrong").classList.toggle("on", wrong);
+  setMsg(wrong ? STR[lang].msgWrong : STR[lang].msgRight);
+};
+$("btnNew").onclick = () => {
+  village = createVillage(Math.floor(Math.random() * 1e9));
+  carriers.clear(); repaired.clear(); observations = 0;
+  refresh(); setMsg(STR[lang].msgNew);
+};
+$("btnRun").onclick = () => {
+  if (timer) return;
+  village.x = village.x0.slice(); village.step = 0;
+  const rng = mulberry32((village.seed ^ 0x9e3779b9) >>> 0);
+  $("btnRun").disabled = true;
+  timer = setInterval(() => {
+    stepVillage(village, carriers, repaired, { wrong, tDiffuse, rng });
+    refresh();
+    if (village.step >= STEPS){
+      clearInterval(timer); timer = null; $("btnRun").disabled = false;
+      setMsg(crystallized(village) >= WIN ? STR[lang].msgWin : STR[lang].msgLose);
+    }
+  }, 90);
+};
+
+applyLang();
+setMsg(STR.en.msgStart);
+</script>
+</body>
+</html>
