@@ -24,10 +24,10 @@
   button.on{background:var(--gold);color:#231a00;font-weight:700}
   button.big{background:var(--green);color:#04240f;font-weight:800;font-size:17px}
   button:disabled{opacity:.45;cursor:default}
-  .layout{display:grid;grid-template-columns:minmax(300px,720px) 1fr;gap:16px;align-items:start}
+  .layout{display:grid;grid-template-columns:minmax(min(300px,100%),720px) 1fr;gap:16px;align-items:start}
   @media(max-width:860px){.layout{grid-template-columns:1fr}}
   canvas{width:100%;height:auto;display:block;border:2px solid var(--line);
-         border-radius:14px;background:#0a2e17;touch-action:manipulation}
+         border-radius:14px;background:#0a2e17;touch-action:none}
   .card{background:rgba(14,42,24,.92);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
   .score{font-size:19px;line-height:1.7}
   .score b{color:var(--gold)}
@@ -308,7 +308,15 @@ let tool = "carrier", wrong = false, tDiffuse = 8, observations = 0, timer = nul
 const $ = id => document.getElementById(id);
 const cv = $("cv"), ctx = cv.getContext("2d");
 
-function setMsg(m){ $("msg").textContent = m; }
+let msgKey = "msgStart";
+function setMsg(m, key){ if (key) msgKey = key; $("msg").textContent = m; }
+function refreshMsg(){
+  const t = STR[lang];
+  if (msgKey === "observe"){
+    const msgs = t.observeMsgs;
+    $("msg").textContent = msgs[Math.min(Math.max(observations - 1, 0), msgs.length - 1)];
+  } else if (t[msgKey]) $("msg").textContent = t[msgKey];
+}
 function updateScore(){
   const c = crystallized(village), o = order(village);
   $("score").innerHTML = STR[lang].score((100*c).toFixed(1), (100*o).toFixed(1),
@@ -390,13 +398,14 @@ function setTool(name){
   $("toolRepair").classList.toggle("on", name === "repair");
   $("toolErase").classList.toggle("on", name === "erase");
 }
-$("langEn").onclick = () => { lang = "en"; applyLang(); setMsg(STR.en.msgStart); };
-$("langFr").onclick = () => { lang = "fr"; applyLang(); setMsg(STR.fr.msgStart); };
+$("langEn").onclick = () => { lang = "en"; applyLang(); refreshMsg(); };
+$("langFr").onclick = () => { lang = "fr"; applyLang(); refreshMsg(); };
 $("toolCarrier").onclick = () => setTool("carrier");
 $("toolRepair").onclick = () => setTool("repair");
 $("toolErase").onclick = () => setTool("erase");
 
 cv.addEventListener("pointerdown", ev => {
+  if (timer) return;
   const rect = cv.getBoundingClientRect();
   const c = Math.floor((ev.clientX - rect.left) / rect.width * N);
   const r = Math.floor((ev.clientY - rect.top) / rect.height * N);
@@ -404,23 +413,42 @@ cv.addEventListener("pointerdown", ev => {
   const i = r * N + c, t = STR[lang];
   if (tool === "carrier"){
     if (carriers.has(i)) carriers.delete(i);
-    else if (carriers.size >= CARRIER_BUDGET) return setMsg(t.msgBudget);
+    else if (carriers.size >= CARRIER_BUDGET) return setMsg(t.msgBudget, "msgBudget");
     else carriers.add(i);
   } else if (tool === "repair"){
     if (repaired.has(i)) repaired.delete(i);
-    else if (repaired.size >= REPAIR_BUDGET) return setMsg(t.msgRepairBudget);
-    else { repaired.add(i); if (!village.weak[i]) setMsg(t.msgStrong); }
+    else if (repaired.size >= REPAIR_BUDGET) return setMsg(t.msgRepairBudget, "msgRepairBudget");
+    else { repaired.add(i); if (!village.weak[i]) setMsg(t.msgStrong, "msgStrong"); }
   } else { carriers.delete(i); repaired.delete(i); }
+  lastCell = i;
   refresh();
 });
+let lastCell = -1;
+cv.addEventListener("pointermove", ev => {
+  if (timer || !(ev.buttons & 1) || tool === "erase") return;
+  const rect = cv.getBoundingClientRect();
+  const c = Math.floor((ev.clientX - rect.left) / rect.width * N);
+  const r = Math.floor((ev.clientY - rect.top) / rect.height * N);
+  if (r < 0 || r >= N || c < 0 || c >= N) return;
+  const i = r * N + c;
+  if (i === lastCell) return;
+  lastCell = i;
+  if (tool === "carrier" && !carriers.has(i) && carriers.size < CARRIER_BUDGET) carriers.add(i);
+  else if (tool === "repair" && !repaired.has(i) && repaired.size < REPAIR_BUDGET) repaired.add(i);
+  else return;
+  refresh();
+});
+cv.addEventListener("pointerup", () => { lastCell = -1; });
 
 $("btnScatter").onclick = () => { carriers = scatteredSet(village.seed ^ 0x51ab, CARRIER_BUDGET); refresh(); };
-$("btnCluster").onclick = () => { carriers = clusteredSet(CARRIER_BUDGET); refresh(); setMsg(STR[lang].msgCluster); };
+$("btnCluster").onclick = () => { carriers = clusteredSet(CARRIER_BUDGET); refresh(); setMsg(STR[lang].msgCluster, "msgCluster"); };
 $("btnRepairWeak").onclick = () => {
   const weakIdx = [];
   village.weak.forEach((w, i) => { if (w) weakIdx.push(i); });
   const rng = mulberry32(village.seed ^ 0x77cd);
-  weakIdx.sort(() => rng() - 0.5);
+  for (let i = weakIdx.length - 1; i > 0; i--){
+    const j = Math.floor(rng() * (i + 1)); [weakIdx[i], weakIdx[j]] = [weakIdx[j], weakIdx[i]];
+  }
   repaired = new Set(weakIdx.slice(0, REPAIR_BUDGET)); refresh();
 };
 $("btnRepairRandom").onclick = () => {
@@ -428,35 +456,39 @@ $("btnRepairRandom").onclick = () => {
 };
 $("btnClear").onclick = () => {
   carriers.clear(); repaired.clear();
-  village.x = village.x0.slice(); village.step = 0; refresh(); setMsg(STR[lang].msgStart);
+  village.x = village.x0.slice(); village.step = 0; refresh(); setMsg(STR[lang].msgStart, "msgStart");
 };
 $("btnObserve").onclick = () => {
   /* The observer is read-only with zero coupling — exactly as measured.
      This handler intentionally changes no simulation state. */
   observations++;
   const msgs = STR[lang].observeMsgs;
-  setMsg(msgs[Math.min(observations - 1, msgs.length - 1)]);
+  setMsg(msgs[Math.min(observations - 1, msgs.length - 1)], "observe");
   updateScore();
 };
 $("btnFlood").onclick = () => {
   tDiffuse = tDiffuse === 64 ? 8 : 64;
   $("btnFlood").textContent = tDiffuse === 64 ? STR[lang].gentle : STR[lang].flood;
   $("btnFlood").classList.toggle("on", tDiffuse === 64);
-  setMsg(tDiffuse === 64 ? STR[lang].msgFlood : STR[lang].msgGentle);
+  setMsg(tDiffuse === 64 ? STR[lang].msgFlood : STR[lang].msgGentle, tDiffuse === 64 ? "msgFlood" : "msgGentle");
 };
 $("btnWrong").onclick = () => {
   wrong = !wrong;
   $("btnWrong").textContent = wrong ? STR[lang].right : STR[lang].wrong;
   $("btnWrong").classList.toggle("on", wrong);
-  setMsg(wrong ? STR[lang].msgWrong : STR[lang].msgRight);
+  setMsg(wrong ? STR[lang].msgWrong : STR[lang].msgRight, wrong ? "msgWrong" : "msgRight");
 };
 $("btnNew").onclick = () => {
   village = createVillage(Math.floor(Math.random() * 1e9));
   carriers.clear(); repaired.clear(); observations = 0;
-  refresh(); setMsg(STR[lang].msgNew);
+  refresh(); setMsg(STR[lang].msgNew, "msgNew");
 };
+const LOCK_DURING_RUN = ["toolCarrier","toolRepair","toolErase","btnScatter","btnCluster",
+  "btnRepairWeak","btnRepairRandom","btnClear","btnFlood","btnWrong","btnNew"];
+function setLocked(on){ LOCK_DURING_RUN.forEach(id => { $(id).disabled = on; }); }
 $("btnRun").onclick = () => {
   if (timer) return;
+  setLocked(true);
   village.x = village.x0.slice(); village.step = 0;
   const rng = mulberry32((village.seed ^ 0x9e3779b9) >>> 0);
   $("btnRun").disabled = true;
@@ -464,14 +496,15 @@ $("btnRun").onclick = () => {
     stepVillage(village, carriers, repaired, { wrong, tDiffuse, rng });
     refresh();
     if (village.step >= STEPS){
-      clearInterval(timer); timer = null; $("btnRun").disabled = false;
-      setMsg(crystallized(village) >= WIN ? STR[lang].msgWin : STR[lang].msgLose);
+      clearInterval(timer); timer = null; $("btnRun").disabled = false; setLocked(false);
+      const won = crystallized(village) >= WIN;
+      setMsg(won ? STR[lang].msgWin : STR[lang].msgLose, won ? "msgWin" : "msgLose");
     }
   }, 90);
 };
 
 applyLang();
-setMsg(STR.en.msgStart);
+setMsg(STR.en.msgStart, "msgStart");
 </script>
 </body>
 </html>
